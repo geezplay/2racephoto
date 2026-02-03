@@ -4,6 +4,77 @@ const { Photo, Event, RecapPhoto } = require('../models');
 
 const router = express.Router();
 
+// @route   GET /api/photos
+// @desc    Get all photos with pagination and optional filters
+router.get('/', async (req, res) => {
+    try {
+        const { page = 1, limit = 50, eventId, className, startNo, search } = req.query;
+        const offset = (parseInt(page) - 1) * parseInt(limit);
+
+        // Build where clause
+        const where = {};
+
+        if (eventId) {
+            where.event_id = eventId;
+        }
+
+        if (className) {
+            where.class = decodeURIComponent(className);
+        }
+
+        if (startNo) {
+            where.start_no = { [Op.like]: `%${startNo}%` };
+        }
+
+        if (search) {
+            where[Op.or] = [
+                { start_no: { [Op.like]: `%${search}%` } },
+                { class: { [Op.like]: `%${search}%` } }
+            ];
+        }
+
+        const { count, rows: photos } = await Photo.findAndCountAll({
+            where,
+            include: [
+                { model: Event, as: 'event', attributes: ['id', 'name', 'date', 'status'] },
+                { model: RecapPhoto, as: 'recaps' }
+            ],
+            limit: parseInt(limit),
+            offset,
+            order: [['createdAt', 'DESC']]
+        });
+
+        const photosWithDetails = photos.map(p => ({
+            id: p.id,
+            startNo: p.start_no,
+            class: p.class,
+            price: parseFloat(p.price),
+            photoUrl: p.photoUrl,
+            recapCount: p.recaps?.length || 0,
+            event: p.event ? {
+                id: p.event.id,
+                name: p.event.name,
+                date: p.event.date,
+                status: p.event.status
+            } : null,
+            createdAt: p.createdAt
+        }));
+
+        res.json({
+            photos: photosWithDetails,
+            pagination: {
+                total: count,
+                page: parseInt(page),
+                limit: parseInt(limit),
+                totalPages: Math.ceil(count / parseInt(limit))
+            }
+        });
+    } catch (error) {
+        console.error('Get all photos error:', error);
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+});
+
 // @route   GET /api/photos/event/:eventId/class/:className
 // @desc    Get photos by event and class
 router.get('/event/:eventId/class/:className', async (req, res) => {

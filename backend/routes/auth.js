@@ -5,6 +5,34 @@ const { protect, generateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
+// @route   GET /api/auth
+// @desc    Get auth endpoints info
+router.get('/', (req, res) => {
+    res.json({
+        success: true,
+        message: 'Auth API',
+        endpoints: {
+            login: 'POST /auth/login',
+            logout: 'POST /auth/logout',
+            me: 'GET /auth/me (requires token)'
+        }
+    });
+});
+
+// @route   GET /api/auth/login
+// @desc    Info for login endpoint
+router.get('/login', (req, res) => {
+    res.json({
+        success: true,
+        message: 'Login endpoint - use POST method',
+        method: 'POST',
+        body: {
+            email: 'string (required)',
+            password: 'string (required)'
+        }
+    });
+});
+
 // @route   POST /api/auth/login
 // @desc    Login user
 router.post('/login', async (req, res) => {

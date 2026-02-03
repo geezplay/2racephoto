@@ -4,6 +4,60 @@ const { Order, OrderItem, Photo, Event } = require('../models');
 
 const router = express.Router();
 
+// @route   GET /api/orders
+// @desc    Get all orders with pagination
+router.get('/', async (req, res) => {
+    try {
+        const { page = 1, limit = 50, status, email } = req.query;
+        const offset = (parseInt(page) - 1) * parseInt(limit);
+
+        // Build where clause
+        const where = {};
+        if (status) where.status = status;
+        if (email) where.email = { [require('sequelize').Op.like]: `%${email}%` };
+
+        const { count, rows: orders } = await Order.findAndCountAll({
+            where,
+            include: [{
+                model: OrderItem,
+                as: 'items',
+                include: [{
+                    model: Photo,
+                    as: 'photo',
+                    attributes: ['id', 'start_no', 'class', 'url']
+                }]
+            }],
+            limit: parseInt(limit),
+            offset,
+            order: [['created_at', 'DESC']]
+        });
+
+        const ordersWithDetails = orders.map(o => ({
+            id: o.id,
+            _id: o.id,
+            email: o.email,
+            whatsapp: o.whatsapp,
+            totalPrice: parseFloat(o.total_price),
+            status: o.status,
+            itemCount: o.items?.length || 0,
+            createdAt: o.created_at
+        }));
+
+        res.json({
+            orders: ordersWithDetails,
+            pagination: {
+                total: count,
+                page: parseInt(page),
+                limit: parseInt(limit),
+                totalPages: Math.ceil(count / parseInt(limit))
+            }
+        });
+    } catch (error) {
+        console.error('Get all orders error:', error);
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+});
+
 // @route   POST /api/orders
 // @desc    Create new order
 router.post('/', async (req, res) => {

@@ -26,9 +26,33 @@ export default function AdminLayout({ children, title, subtitle }) {
     const location = useLocation();
     const navigate = useNavigate();
     const { user, logout, isSuperAdmin } = useAuth();
-    const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [sidebarOpen, setSidebarOpen] = useState(false); // Start closed on mobile
+    const [isMobile, setIsMobile] = useState(false);
     const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
     const [siteSettings, setSiteSettings] = useState({ site_name: 'RacePhoto', logo_url: null });
+
+    // Detect mobile screen
+    useEffect(() => {
+        const checkMobile = () => {
+            const mobile = window.innerWidth < 768;
+            setIsMobile(mobile);
+            if (mobile) {
+                setSidebarOpen(false);
+            } else {
+                setSidebarOpen(true);
+            }
+        };
+        checkMobile();
+        window.addEventListener('resize', checkMobile);
+        return () => window.removeEventListener('resize', checkMobile);
+    }, []);
+
+    // Close sidebar when navigating on mobile
+    useEffect(() => {
+        if (isMobile) {
+            setSidebarOpen(false);
+        }
+    }, [location.pathname, isMobile]);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -82,17 +106,30 @@ export default function AdminLayout({ children, title, subtitle }) {
             color: 'white',
             fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
         }}>
+            {/* Mobile Overlay */}
+            {isMobile && sidebarOpen && (
+                <div
+                    onClick={() => setSidebarOpen(false)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        background: 'rgba(0,0,0,0.7)',
+                        zIndex: 35
+                    }}
+                />
+            )}
+
             {/* Sidebar */}
             <aside style={{
                 position: 'fixed',
                 top: 0,
-                left: 0,
+                left: isMobile && !sidebarOpen ? '-260px' : 0,
                 height: '100%',
-                width: sidebarOpen ? '256px' : '80px',
+                width: isMobile ? '260px' : (sidebarOpen ? '256px' : '80px'),
                 background: '#0a0a0a',
                 borderRight: '1px solid rgba(255,255,255,0.1)',
                 zIndex: 40,
-                transition: 'width 0.3s',
+                transition: 'all 0.3s ease',
                 display: 'flex',
                 flexDirection: 'column'
             }}>
@@ -106,7 +143,7 @@ export default function AdminLayout({ children, title, subtitle }) {
                 }}>
                     {siteSettings.logo_url ? (
                         <img
-                            src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${siteSettings.logo_url}`}
+                            src={siteSettings.logo_url.startsWith('http') ? siteSettings.logo_url : `${import.meta.env.VITE_API_URL || 'https://api.geezplay.site'}${siteSettings.logo_url}`}
                             alt={siteSettings.site_name}
                             style={{
                                 height: '40px',
@@ -259,52 +296,79 @@ export default function AdminLayout({ children, title, subtitle }) {
 
             {/* Main Content */}
             <main style={{
-                marginLeft: sidebarOpen ? '256px' : '80px',
+                marginLeft: isMobile ? 0 : (sidebarOpen ? '256px' : '80px'),
                 transition: 'margin-left 0.3s'
             }}>
                 {/* Top Header */}
                 <header style={{
-                    background: 'rgba(10,10,10,0.8)',
+                    background: 'rgba(10,10,10,0.95)',
                     backdropFilter: 'blur(12px)',
                     borderBottom: '1px solid rgba(255,255,255,0.1)',
-                    padding: '1rem 1.5rem',
+                    padding: isMobile ? '0.75rem 1rem' : '1rem 1.5rem',
                     position: 'sticky',
                     top: 0,
                     zIndex: 30,
                     display: 'flex',
                     justifyContent: 'space-between',
-                    alignItems: 'center'
+                    alignItems: 'center',
+                    gap: '0.75rem'
                 }}>
-                    <div>
+                    {/* Hamburger Menu Button (Mobile) */}
+                    {isMobile && (
+                        <button
+                            onClick={() => setSidebarOpen(!sidebarOpen)}
+                            style={{
+                                background: 'rgba(57,255,20,0.1)',
+                                border: '1px solid rgba(57,255,20,0.3)',
+                                color: '#39FF14',
+                                padding: '0.5rem',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0
+                            }}
+                        >
+                            <ChevronRight size={20} />
+                        </button>
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
                         <h2 style={{
-                            fontSize: '1.875rem',
+                            fontSize: isMobile ? '1rem' : '1.875rem',
                             fontWeight: '900',
                             textTransform: 'uppercase',
-                            fontStyle: 'italic'
+                            fontStyle: 'italic',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
                         }}>
                             {title || 'Control Panel'}
                         </h2>
-                        <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.875rem' }}>
-                            {subtitle || `Selamat datang kembali, ${user?.name || 'Admin'}!`}
-                        </p>
+                        {!isMobile && (
+                            <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.875rem' }}>
+                                {subtitle || `Selamat datang kembali, ${user?.name || 'Admin'}!`}
+                            </p>
+                        )}
                     </div>
                     <Link
                         to="/"
                         style={{
                             color: 'rgba(255,255,255,0.4)',
                             textDecoration: 'none',
-                            fontSize: '0.875rem',
+                            fontSize: isMobile ? '0.75rem' : '0.875rem',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '0.5rem',
                             background: 'rgba(255,255,255,0.05)',
-                            padding: '0.5rem 1rem',
+                            padding: isMobile ? '0.375rem 0.625rem' : '0.5rem 1rem',
                             borderRadius: '12px',
                             border: '1px solid rgba(255,255,255,0.1)',
-                            transition: 'all 0.2s'
+                            transition: 'all 0.2s',
+                            flexShrink: 0
                         }}
                     >
-                        Lihat Website <ExternalLink size={14} />
+                        {isMobile ? <ExternalLink size={14} /> : <>Lihat Website <ExternalLink size={14} /></>}
                     </Link>
                 </header>
 

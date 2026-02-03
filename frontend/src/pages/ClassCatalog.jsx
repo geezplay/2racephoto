@@ -154,7 +154,11 @@ export default function ClassCatalog() {
                     }}>
                         {brand?.logo_url || brand?.siteLogo ? (
                             <img
-                                src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${brand.logo_url || brand.siteLogo}`}
+                                src={(() => {
+                                    const logoUrl = brand.logo_url || brand.siteLogo;
+                                    if (logoUrl.startsWith('http')) return logoUrl;
+                                    return `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${logoUrl}`;
+                                })()}
                                 alt={brand?.site_name || brand?.siteName || 'RacePhoto'}
                                 style={{
                                     height: '40px',

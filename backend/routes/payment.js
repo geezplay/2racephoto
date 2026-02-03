@@ -5,6 +5,34 @@ const { sequelize } = require('../config/db');
 
 const router = express.Router();
 
+// @route   GET /api/payment
+// @desc    Get payment API info
+router.get('/', (req, res) => {
+    res.json({
+        message: 'Payment API',
+        endpoints: [
+            { method: 'POST', path: '/create-token', description: 'Create Midtrans payment token' },
+            { method: 'POST', path: '/notification', description: 'Handle Midtrans webhook' }
+        ]
+    });
+});
+
+// @route   GET /api/payment/create-token
+// @desc    Info for create-token endpoint
+router.get('/create-token', (req, res) => {
+    res.json({
+        message: 'This endpoint requires POST method',
+        method: 'POST',
+        body: {
+            orderId: 'number (required) - Order ID to create payment for'
+        },
+        response: {
+            token: 'string - Midtrans Snap token',
+            redirectUrl: 'string - Payment redirect URL'
+        }
+    });
+});
+
 // @route   POST /api/payment/create-token
 // @desc    Create Midtrans Snap token
 router.post('/create-token', async (req, res) => {
@@ -32,7 +60,7 @@ router.post('/create-token', async (req, res) => {
                 id: item.id.toString(),
                 price: parseInt(item.price),
                 quantity: 1,
-                name: `Foto #${item.snapshot_start_no || 'N/A'}`
+                name: `Foto #${item.snap_photo_start_no || 'N/A'}`
             }))
         };
 

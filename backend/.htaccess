@@ -1,0 +1,8 @@
+PassengerEnabled On
+PassengerAppType node
+PassengerStartupFile server.js
+PassengerAppRoot /home/u194239260/domains/api.geezplay.site/public_html
+PassengerNodejs /home/u194239260/.nvm/versions/node/v20.20.0/bin/node
+
+DirectoryIndex disabled
+Options -Indexes

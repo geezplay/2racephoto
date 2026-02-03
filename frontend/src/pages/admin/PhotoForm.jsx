@@ -11,6 +11,7 @@ export default function PhotoForm() {
     const [saving, setSaving] = useState(false);
     const [events, setEvents] = useState([]);
     const [classes, setClasses] = useState([]);
+    const [isMobile, setIsMobile] = useState(false);
     const [formData, setFormData] = useState({
         event_id: '',
         class_name: '',
@@ -24,6 +25,14 @@ export default function PhotoForm() {
     const [recaps, setRecaps] = useState([]);
     const [recapFiles, setRecapFiles] = useState([]);
     const [uploadingRecaps, setUploadingRecaps] = useState(false);
+
+    // Detect mobile screen
+    useEffect(() => {
+        const checkMobile = () => setIsMobile(window.innerWidth < 768);
+        checkMobile();
+        window.addEventListener('resize', checkMobile);
+        return () => window.removeEventListener('resize', checkMobile);
+    }, []);
 
     useEffect(() => {
         fetchEvents();
@@ -131,33 +140,59 @@ export default function PhotoForm() {
     };
 
     // Recap handlers
+    const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
+
     const handleRecapFilesChange = (e) => {
         const files = Array.from(e.target.files);
         setRecapFiles(files);
+        // Auto-start upload when files are selected
+        if (files.length > 0 && id) {
+            handleUploadRecapsSequential(files);
+        }
+    };
+
+    const handleUploadRecapsSequential = async (files) => {
+        if (files.length === 0 || !id) return;
+        setUploadingRecaps(true);
+        setUploadProgress({ current: 0, total: files.length });
+
+        for (let i = 0; i < files.length; i++) {
+            try {
+                setUploadProgress({ current: i + 1, total: files.length });
+
+                const formData = new FormData();
+                formData.append('recaps', files[i]);
+
+                const res = await uploadRecaps(id, formData);
+
+                // Backend returns array of newly uploaded recaps directly
+                // We need to add them to existing recaps
+                if (res.data && Array.isArray(res.data)) {
+                    // Add new recaps to existing ones with URL
+                    const newRecapsWithUrl = res.data.map(r => ({
+                        id: r.id,
+                        variant_number: r.variant_number,
+                        url: `${import.meta.env.VITE_API_URL}/uploads/recaps/${r.file_path}`
+                    }));
+                    setRecaps(prev => [...prev, ...newRecapsWithUrl]);
+                }
+            } catch (error) {
+                console.error(`Error uploading file ${i + 1}:`, error);
+                // Continue with next file even if one fails
+            }
+        }
+
+        setRecapFiles([]);
+        setUploadProgress({ current: 0, total: 0 });
+        // Clear file input
+        const fileInput = document.getElementById('recap-files');
+        if (fileInput) fileInput.value = '';
+        setUploadingRecaps(false);
     };
 
     const handleUploadRecaps = async () => {
         if (recapFiles.length === 0 || !id) return;
-        setUploadingRecaps(true);
-        try {
-            const formData = new FormData();
-            recapFiles.forEach(file => {
-                formData.append('recaps', file);
-            });
-
-            const res = await uploadRecaps(id, formData);
-            // Refresh recaps
-            await fetchPhoto();
-            setRecapFiles([]);
-            // Clear file input
-            const fileInput = document.getElementById('recap-files');
-            if (fileInput) fileInput.value = '';
-        } catch (error) {
-            console.error('Error uploading recaps:', error);
-            alert('Gagal mengupload varian foto');
-        } finally {
-            setUploadingRecaps(false);
-        }
+        await handleUploadRecapsSequential(recapFiles);
     };
 
     const handleDeleteRecap = async (recapId) => {
@@ -199,12 +234,16 @@ export default function PhotoForm() {
                     ← Kembali ke Dashboard
                 </Link>
 
-                <div style={{ display: 'grid', gridTemplateColumns: isEdit ? '1fr 1fr' : '1fr', gap: '2rem' }}>
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? '1fr' : (isEdit ? '1fr 1fr' : '1fr'),
+                    gap: isMobile ? '1rem' : '2rem'
+                }}>
                     {/* Photo Form */}
                     <form onSubmit={handleSubmit} style={{
                         background: '#0a0a0a',
-                        padding: '2rem',
-                        borderRadius: '24px',
+                        padding: isMobile ? '1rem' : '2rem',
+                        borderRadius: isMobile ? '16px' : '24px',
                         border: '1px solid rgba(255,255,255,0.05)'
                     }}>
                         <h3 style={{
@@ -448,8 +487,8 @@ export default function PhotoForm() {
                     {isEdit && (
                         <div style={{
                             background: '#0a0a0a',
-                            padding: '2rem',
-                            borderRadius: '24px',
+                            padding: isMobile ? '1rem' : '2rem',
+                            borderRadius: isMobile ? '16px' : '24px',
                             border: '1px solid rgba(255,255,255,0.05)'
                         }}>
                             <h3 style={{
@@ -475,13 +514,14 @@ export default function PhotoForm() {
                                 }}>
                                     Upload Varian Baru (Multiple)
                                 </label>
-                                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                <div style={{ display: 'flex', gap: '0.5rem', flexDirection: isMobile ? 'column' : 'row' }}>
                                     <input
                                         id="recap-files"
                                         type="file"
                                         accept="image/*"
                                         multiple
                                         onChange={handleRecapFilesChange}
+                                        disabled={uploadingRecaps}
                                         style={{
                                             flex: 1,
                                             background: 'rgba(0,0,0,0.5)',
@@ -497,20 +537,81 @@ export default function PhotoForm() {
                                         onClick={handleUploadRecaps}
                                         disabled={uploadingRecaps || recapFiles.length === 0}
                                         style={{
-                                            background: '#39FF14',
-                                            color: 'black',
+                                            background: uploadingRecaps ? 'rgba(57,255,20,0.3)' : '#39FF14',
+                                            color: uploadingRecaps ? '#39FF14' : 'black',
                                             padding: '0.75rem 1rem',
                                             borderRadius: '8px',
-                                            border: 'none',
+                                            border: uploadingRecaps ? '1px solid #39FF14' : 'none',
                                             fontWeight: '700',
                                             cursor: uploadingRecaps || recapFiles.length === 0 ? 'not-allowed' : 'pointer',
-                                            opacity: uploadingRecaps || recapFiles.length === 0 ? 0.5 : 1,
-                                            whiteSpace: 'nowrap'
+                                            opacity: recapFiles.length === 0 && !uploadingRecaps ? 0.5 : 1,
+                                            whiteSpace: 'nowrap',
+                                            minWidth: isMobile ? '100%' : '120px'
                                         }}
                                     >
-                                        {uploadingRecaps ? '...' : `📤 Upload (${recapFiles.length})`}
+                                        {uploadingRecaps ? '⏳ Uploading...' : `📤 Upload (${recapFiles.length})`}
                                     </button>
                                 </div>
+
+                                {/* Upload Progress Indicator */}
+                                {uploadingRecaps && (
+                                    <div style={{
+                                        marginTop: '1rem',
+                                        padding: '1rem',
+                                        background: 'rgba(57,255,20,0.1)',
+                                        border: '1px solid rgba(57,255,20,0.3)',
+                                        borderRadius: '12px',
+                                        textAlign: 'center'
+                                    }}>
+                                        <div style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '0.75rem',
+                                            marginBottom: '0.75rem'
+                                        }}>
+                                            <div style={{
+                                                width: '20px',
+                                                height: '20px',
+                                                border: '3px solid rgba(57,255,20,0.3)',
+                                                borderTopColor: '#39FF14',
+                                                borderRadius: '50%',
+                                                animation: 'spin 1s linear infinite'
+                                            }} />
+                                            <span style={{
+                                                color: '#39FF14',
+                                                fontWeight: '700',
+                                                fontSize: '0.875rem'
+                                            }}>
+                                                Mengupload foto {uploadProgress.current} dari {uploadProgress.total}
+                                            </span>
+                                        </div>
+                                        {/* Progress bar */}
+                                        <div style={{
+                                            width: '100%',
+                                            height: '6px',
+                                            background: 'rgba(255,255,255,0.1)',
+                                            borderRadius: '3px',
+                                            marginBottom: '0.5rem',
+                                            overflow: 'hidden'
+                                        }}>
+                                            <div style={{
+                                                width: `${(uploadProgress.current / uploadProgress.total) * 100}%`,
+                                                height: '100%',
+                                                background: '#39FF14',
+                                                borderRadius: '3px',
+                                                transition: 'width 0.3s ease'
+                                            }} />
+                                        </div>
+                                        <p style={{
+                                            color: 'rgba(255,255,255,0.5)',
+                                            fontSize: '0.75rem',
+                                            margin: 0
+                                        }}>
+                                            Mohon tunggu, jangan tutup halaman ini
+                                        </p>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Existing Recaps */}

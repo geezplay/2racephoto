@@ -176,7 +176,11 @@ export default function Home() {
                     }}>
                         {brand?.logo_url || brand?.siteLogo ? (
                             <img
-                                src={`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${brand.logo_url || brand.siteLogo}`}
+                                src={(() => {
+                                    const logoUrl = brand.logo_url || brand.siteLogo;
+                                    if (logoUrl.startsWith('http')) return logoUrl;
+                                    return `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${logoUrl}`;
+                                })()}
                                 alt={brand?.site_name || brand?.siteName || 'RacePhoto'}
                                 style={{
                                     height: '45px',
@@ -1640,28 +1644,28 @@ export default function Home() {
                 href="https://wa.me/+6287780085484?text=Halo%2C%20saya%20ingin%20booking%20foto%20untuk%20event"
                 target="_blank"
                 rel="noopener noreferrer"
+                className="whatsapp-fab"
                 style={{
                     position: 'fixed',
-                    bottom: '2rem',
-                    right: '2rem',
+                    bottom: '1rem',
+                    right: '1rem',
                     zIndex: 1000,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.75rem',
+                    gap: '0.5rem',
                     background: 'linear-gradient(135deg, #25D366, #128C7E)',
                     color: 'white',
-                    padding: '1rem 1.5rem',
+                    padding: '0.625rem 1rem',
                     borderRadius: '9999px',
                     fontWeight: 700,
-                    fontSize: '0.9rem',
+                    fontSize: '0.75rem',
                     textDecoration: 'none',
-                    boxShadow: '0 10px 40px rgba(37,211,102,0.4)',
-                    transition: 'all 0.3s',
-                    animation: 'pulse 2s infinite'
+                    boxShadow: '0 6px 20px rgba(37,211,102,0.4)',
+                    transition: 'all 0.3s'
                 }}
             >
-                <span style={{ fontSize: '1.25rem' }}>📱</span>
-                Book via WhatsApp
+                <span style={{ fontSize: '1rem' }}>📱</span>
+                <span className="whatsapp-text">WhatsApp</span>
             </a>
         </div>
     );
