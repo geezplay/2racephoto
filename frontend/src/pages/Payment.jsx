@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
-import { createOrder, createPaymentToken, updateOrderStatus } from '../services/api';
+import { createOrder, createPayment, updateOrderStatus } from '../services/api';
 
 export default function Payment() {
     const navigate = useNavigate();
@@ -9,8 +9,8 @@ export default function Payment() {
     const [checkoutData, setCheckoutData] = useState({ email: '', whatsapp: '' });
     const [step, setStep] = useState(1); // 1: Form, 2: Processing
     const [isProcessing, setIsProcessing] = useState(false);
-    const [paymentStatus, setPaymentStatus] = useState(null); // 'success', 'pending', 'error'
-    const paymentCompleted = useRef(false); // Flag to prevent redirect after payment
+    const [paymentStatus, setPaymentStatus] = useState(null); // 'redirecting', 'error'
+    const paymentCompleted = useRef(false);
 
     useEffect(() => {
         // Only redirect to home if cart is empty AND payment hasn't completed
@@ -31,67 +31,40 @@ export default function Payment() {
         try {
             // Map cart items - use photoId field from cart context
             const mappedItems = items.map(item => ({
-                photoId: item.photoId,  // Use photoId, not id
+                photoId: item.photoId,
                 price: item.price,
                 variant: item.variant || 1,
             }));
 
-            // Create order - send as 'items' not 'cart'
+            // Create order
             const orderResponse = await createOrder({
                 email: checkoutData.email,
                 whatsapp: checkoutData.whatsapp,
-                items: mappedItems  // Backend expects 'items' array
+                items: mappedItems
             });
 
             const orderId = orderResponse.data.order_id || orderResponse.data.orderId || orderResponse.data.id;
 
-            // Get Snap token
-            const tokenResponse = await createPaymentToken(orderId);
-            const snapToken = tokenResponse.data.snap_token || tokenResponse.data.snapToken || tokenResponse.data.token;
+            // Get DOKU payment URL
+            const paymentResponse = await createPayment(orderId);
+            const paymentUrl = paymentResponse.data.payment_url;
 
-            if (!snapToken) {
-                throw new Error('Failed to get payment token');
+            if (!paymentUrl) {
+                throw new Error('Failed to get payment URL from DOKU');
             }
 
             setStep(2);
+            setPaymentStatus('redirecting');
 
-            // Open Midtrans Snap
-            window.snap.pay(snapToken, {
-                onSuccess: function (result) {
-                    console.log('Payment success:', result);
-                    paymentCompleted.current = true;
-                    setPaymentStatus('success');
-                    clearCart();
+            // Save order info to localStorage before redirect (so Success page can use it)
+            localStorage.setItem('pending_order_id', orderId.toString());
 
-                    // Navigate immediately - don't wait for API
-                    navigate(`/success?order_id=${orderId}&status=success`);
+            // Clear cart before redirecting
+            paymentCompleted.current = true;
+            clearCart();
 
-                    // Update order status in background (fire and forget)
-                    updateOrderStatus(orderId, 'success').catch(err => {
-                        console.error('Failed to update order status:', err);
-                    });
-                },
-                onPending: function (result) {
-                    console.log('Payment pending:', result);
-                    paymentCompleted.current = true; // Set flag before clearing cart
-                    setPaymentStatus('pending');
-                    clearCart();
-                    // Navigate immediately to success page
-                    navigate(`/success?order_id=${orderId}&status=pending`);
-                },
-                onError: function (result) {
-                    console.error('Payment error:', result);
-                    setPaymentStatus('error');
-                    setIsProcessing(false);
-                },
-                onClose: function () {
-                    console.log('Payment popup closed');
-                    if (!paymentCompleted.current) {
-                        setStep(1);
-                        setIsProcessing(false);
-                    }
-                }
-            });
+            // Redirect to DOKU payment page
+            window.location.href = paymentUrl;
 
         } catch (error) {
             console.error('Payment process failed:', error);
@@ -304,7 +277,7 @@ export default function Payment() {
                                 Metode Pembayaran
                             </p>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', justifyContent: 'center' }}>
-                                {['QRIS', 'GoPay', 'OVO', 'DANA', 'Kartu Kredit', 'BCA VA', 'Mandiri VA'].map((method) => (
+                                {['QRIS', 'E-Wallet', 'Kartu Kredit', 'Virtual Account', 'Direct Debit'].map((method) => (
                                     <span
                                         key={method}
                                         style={{
@@ -331,51 +304,7 @@ export default function Payment() {
                             borderRadius: '32px',
                             boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)'
                         }}>
-                            {paymentStatus === 'success' ? (
-                                <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-                                    <div style={{
-                                        width: '80px',
-                                        height: '80px',
-                                        background: 'rgba(57,255,20,0.1)',
-                                        borderRadius: '50%',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        margin: '0 auto 1rem',
-                                        fontSize: '2.5rem'
-                                    }}>
-                                        ✓
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', fontWeight: '900', color: '#39FF14', marginBottom: '0.5rem' }}>
-                                        Pembayaran Berhasil!
-                                    </h3>
-                                    <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.875rem' }}>
-                                        Mengalihkan ke halaman sukses...
-                                    </p>
-                                </div>
-                            ) : paymentStatus === 'pending' ? (
-                                <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-                                    <div style={{
-                                        width: '80px',
-                                        height: '80px',
-                                        background: 'rgba(245,158,11,0.1)',
-                                        borderRadius: '50%',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        margin: '0 auto 1rem',
-                                        fontSize: '2.5rem'
-                                    }}>
-                                        ⏳
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', fontWeight: '900', color: '#f59e0b', marginBottom: '0.5rem' }}>
-                                        Menunggu Pembayaran
-                                    </h3>
-                                    <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.875rem' }}>
-                                        Silakan selesaikan pembayaran Anda...
-                                    </p>
-                                </div>
-                            ) : paymentStatus === 'error' ? (
+                            {paymentStatus === 'error' ? (
                                 <div style={{ textAlign: 'center', padding: '2rem 0' }}>
                                     <div style={{
                                         width: '80px',
@@ -431,10 +360,10 @@ export default function Payment() {
                                         ⏳
                                     </div>
                                     <h3 style={{ fontSize: '1.25rem', fontWeight: '900', color: 'white', marginBottom: '0.5rem' }}>
-                                        Memproses Pembayaran
+                                        Mengalihkan ke Halaman Pembayaran
                                     </h3>
                                     <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.875rem' }}>
-                                        Popup pembayaran Midtrans akan muncul...
+                                        Anda akan dialihkan ke halaman pembayaran DOKU...
                                     </p>
                                 </div>
                             )}

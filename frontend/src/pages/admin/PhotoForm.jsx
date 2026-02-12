@@ -26,6 +26,9 @@ export default function PhotoForm() {
     const [recapFiles, setRecapFiles] = useState([]);
     const [uploadingRecaps, setUploadingRecaps] = useState(false);
 
+    // Custom confirm dialog state
+    const [confirmDialog, setConfirmDialog] = useState({ show: false, message: '', onConfirm: null });
+
     // Detect mobile screen
     useEffect(() => {
         const checkMobile = () => setIsMobile(window.innerWidth < 768);
@@ -156,19 +159,27 @@ export default function PhotoForm() {
         setUploadingRecaps(true);
         setUploadProgress({ current: 0, total: files.length });
 
-        for (let i = 0; i < files.length; i++) {
-            try {
-                setUploadProgress({ current: i + 1, total: files.length });
+        const BATCH_SIZE = 50; // Backend supports 50 files per request
+        let completedCount = 0;
 
+        // Process files in batches - send multiple files per request
+        for (let i = 0; i < files.length; i += BATCH_SIZE) {
+            const batch = files.slice(i, i + BATCH_SIZE);
+
+            try {
+                // Send all files in batch in single request
                 const formData = new FormData();
-                formData.append('recaps', files[i]);
+                batch.forEach(file => {
+                    formData.append('recaps', file);
+                });
 
                 const res = await uploadRecaps(id, formData);
 
-                // Backend returns array of newly uploaded recaps directly
-                // We need to add them to existing recaps
+                completedCount += batch.length;
+                setUploadProgress({ current: completedCount, total: files.length });
+
+                // Backend returns array of newly uploaded recaps
                 if (res.data && Array.isArray(res.data)) {
-                    // Add new recaps to existing ones with URL
                     const newRecapsWithUrl = res.data.map(r => ({
                         id: r.id,
                         variant_number: r.variant_number,
@@ -177,14 +188,14 @@ export default function PhotoForm() {
                     setRecaps(prev => [...prev, ...newRecapsWithUrl]);
                 }
             } catch (error) {
-                console.error(`Error uploading file ${i + 1}:`, error);
-                // Continue with next file even if one fails
+                console.error(`Error uploading batch:`, error);
+                completedCount += batch.length;
+                setUploadProgress({ current: completedCount, total: files.length });
             }
         }
 
         setRecapFiles([]);
         setUploadProgress({ current: 0, total: 0 });
-        // Clear file input
         const fileInput = document.getElementById('recap-files');
         if (fileInput) fileInput.value = '';
         setUploadingRecaps(false);
@@ -195,15 +206,103 @@ export default function PhotoForm() {
         await handleUploadRecapsSequential(recapFiles);
     };
 
-    const handleDeleteRecap = async (recapId) => {
-        if (!confirm('Hapus varian foto ini?')) return;
-        try {
-            await deleteRecap(recapId);
-            setRecaps(recaps.filter(r => r.id !== recapId));
-        } catch (error) {
-            console.error('Error deleting recap:', error);
-            alert('Gagal menghapus varian foto');
-        }
+    const handleDeleteRecap = (recapId) => {
+        setConfirmDialog({
+            show: true,
+            message: 'Hapus varian foto ini?',
+            onConfirm: async () => {
+                try {
+                    await deleteRecap(recapId);
+                    setRecaps(recaps.filter(r => r.id !== recapId));
+                } catch (error) {
+                    console.error('Error deleting recap:', error);
+                }
+                setConfirmDialog({ show: false, message: '', onConfirm: null });
+            }
+        });
+    };
+
+    // Custom Confirm Dialog Component
+    const ConfirmModal = () => {
+        if (!confirmDialog.show) return null;
+        return (
+            <div style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: 'rgba(0,0,0,0.8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 9999,
+                backdropFilter: 'blur(4px)'
+            }}>
+                <div style={{
+                    background: 'linear-gradient(145deg, #1a1a2e 0%, #16213e 100%)',
+                    border: '1px solid rgba(57,255,20,0.3)',
+                    borderRadius: '16px',
+                    padding: '2rem',
+                    maxWidth: '400px',
+                    width: '90%',
+                    boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 40px rgba(57,255,20,0.1)'
+                }}>
+                    <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.75rem',
+                        marginBottom: '1.5rem'
+                    }}>
+                        <span style={{ fontSize: '1.5rem' }}>⚠️</span>
+                        <h3 style={{
+                            color: 'white',
+                            margin: 0,
+                            fontSize: '1.1rem',
+                            fontWeight: '600'
+                        }}>Konfirmasi</h3>
+                    </div>
+                    <p style={{
+                        color: 'rgba(255,255,255,0.8)',
+                        marginBottom: '2rem',
+                        fontSize: '1rem',
+                        lineHeight: '1.5'
+                    }}>{confirmDialog.message}</p>
+                    <div style={{
+                        display: 'flex',
+                        gap: '1rem',
+                        justifyContent: 'flex-end'
+                    }}>
+                        <button
+                            onClick={() => setConfirmDialog({ show: false, message: '', onConfirm: null })}
+                            style={{
+                                background: 'rgba(255,255,255,0.1)',
+                                color: 'white',
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                padding: '0.75rem 1.5rem',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                fontWeight: '600',
+                                transition: 'all 0.2s'
+                            }}
+                        >Batal</button>
+                        <button
+                            onClick={confirmDialog.onConfirm}
+                            style={{
+                                background: 'linear-gradient(135deg, #ff4757 0%, #ff3838 100%)',
+                                color: 'white',
+                                border: 'none',
+                                padding: '0.75rem 1.5rem',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                fontWeight: '600',
+                                boxShadow: '0 4px 15px rgba(255,71,87,0.3)'
+                            }}
+                        >Hapus</button>
+                    </div>
+                </div>
+            </div>
+        );
     };
 
     if (loading) {
@@ -719,6 +818,7 @@ export default function PhotoForm() {
                     )}
                 </div>
             </div>
+            <ConfirmModal />
         </AdminLayout>
     );
 }

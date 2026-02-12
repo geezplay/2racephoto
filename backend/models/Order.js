@@ -26,6 +26,14 @@ const Order = sequelize.define('Order', {
     snap_token: {
         type: DataTypes.STRING,
         allowNull: true
+    },
+    payment_url: {
+        type: DataTypes.TEXT,
+        allowNull: true
+    },
+    invoice_number: {
+        type: DataTypes.STRING,
+        allowNull: true
     }
 }, {
     tableName: 'orders'

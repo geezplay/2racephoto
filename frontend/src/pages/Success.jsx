@@ -4,7 +4,8 @@ import { getOrder } from '../services/api';
 
 export default function Success() {
     const [searchParams] = useSearchParams();
-    const orderId = searchParams.get('order_id');
+    // DOKU redirects back with query params, or we can read from localStorage
+    const orderId = searchParams.get('order_id') || searchParams.get('invoice_number') || localStorage.getItem('pending_order_id');
     const urlStatus = searchParams.get('status'); // Get status from URL
     const [order, setOrder] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -26,6 +27,10 @@ export default function Success() {
             }
         };
         fetchOrder();
+        // Clean up pending order ID from localStorage
+        if (orderId) {
+            localStorage.removeItem('pending_order_id');
+        }
     }, [orderId]);
 
     const formatPrice = (price) => {
@@ -45,7 +50,7 @@ export default function Success() {
     }
 
     // Prioritize URL status over database status
-    // If URL says success, show success (because Midtrans callback confirmed it)
+    // If URL says success, show success (because DOKU callback confirmed it)
     const isSuccess = urlStatus === 'success' || order?.status === 'success';
     const isPending = !isSuccess && (urlStatus === 'pending' || order?.status === 'pending');
 

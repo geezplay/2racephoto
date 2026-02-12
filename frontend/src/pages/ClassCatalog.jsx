@@ -333,6 +333,58 @@ export default function ClassCatalog() {
                                         </div>
                                     </div>
 
+                                    {/* Product Description Section */}
+                                    <div style={{
+                                        background: 'rgba(255,255,255,0.03)',
+                                        border: '1px solid rgba(255,255,255,0.08)',
+                                        borderRadius: '12px',
+                                        padding: '1rem',
+                                        marginBottom: '1.5rem'
+                                    }}>
+                                        <p style={{
+                                            fontSize: '10px',
+                                            color: 'rgba(255,255,255,0.4)',
+                                            fontWeight: 900,
+                                            textTransform: 'uppercase',
+                                            letterSpacing: '0.1em',
+                                            marginBottom: '0.75rem'
+                                        }}>
+                                            📋 Deskripsi Produk
+                                        </p>
+                                        <div style={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.8)', lineHeight: 1.6 }}>
+                                            <p style={{ marginBottom: '0.5rem' }}>
+                                                <strong style={{ color: '#39FF14' }}>Event:</strong> {event?.name || 'Racing Event'}
+                                            </p>
+                                            <p style={{ marginBottom: '0.5rem' }}>
+                                                <strong style={{ color: '#39FF14' }}>Kelas:</strong> {decodeURIComponent(className)}
+                                            </p>
+                                            <p style={{ marginBottom: '0.5rem' }}>
+                                                <strong style={{ color: '#39FF14' }}>Format:</strong> Digital Photo (High Resolution JPEG)
+                                            </p>
+                                            <p style={{ marginBottom: '0.5rem' }}>
+                                                <strong style={{ color: '#39FF14' }}>Pengiriman:</strong> Via WhatsApp setelah pembayaran dikonfirmasi
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Terms Section */}
+                                    <div style={{
+                                        background: 'rgba(255,165,0,0.05)',
+                                        border: '1px solid rgba(255,165,0,0.15)',
+                                        borderRadius: '8px',
+                                        padding: '0.75rem',
+                                        marginBottom: '1.5rem',
+                                        fontSize: '0.75rem',
+                                        color: 'rgba(255,255,255,0.6)'
+                                    }}>
+                                        <p style={{ marginBottom: '0.25rem' }}>
+                                            ⚠️ <strong>Ketentuan:</strong> Foto yang dibeli adalah file digital HD tanpa watermark.
+                                        </p>
+                                        <p>
+                                            Setiap varian adalah foto berbeda dan dijual terpisah.
+                                        </p>
+                                    </div>
+
                                     {/* Variants Section */}
                                     {(() => {
                                         const variants = getVariants(selectedPhoto);

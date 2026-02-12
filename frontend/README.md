@@ -21,7 +21,7 @@ The frontend will run on http://localhost:5173 and proxy API requests to http://
 - `/event/:id` - Event detail with class selection
 - `/event/:eventId/class/:className` - Photo catalog
 - `/cart` - Shopping cart
-- `/payment` - Checkout with Midtrans
+- `/payment` - Checkout with DOKU
 - `/success` - Order confirmation
 
 ### Admin

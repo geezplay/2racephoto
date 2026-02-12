@@ -543,7 +543,7 @@ router.delete('/photos/:id', async (req, res) => {
 
 // @route   POST /api/admin/photos/:photoId/recaps
 // Allow photo owner OR super admin to upload recaps
-router.post('/photos/:photoId/recaps', uploadRecap.array('recaps', 10), async (req, res) => {
+router.post('/photos/:photoId/recaps', uploadRecap.array('recaps', 50), async (req, res) => {
     try {
         // Check if photo exists and user has permission
         const photo = await Photo.findByPk(req.params.photoId);

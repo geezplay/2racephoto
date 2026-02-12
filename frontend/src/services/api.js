@@ -53,8 +53,9 @@ export const createOrder = (data) => api.post('/orders', data);
 export const getOrder = (id) => api.get(`/orders/${id}`);
 export const updateOrderStatus = (id, status) => api.put(`/orders/${id}/status`, { status });
 
-// Payment
-export const createPaymentToken = (orderId) => api.post('/payment/create-token', { orderId });
+// Payment (DOKU)
+export const createPayment = (orderId) => api.post('/payment/create-payment', { orderId });
+export const createPaymentToken = createPayment; // Backward compatibility alias
 
 // Admin - Dashboard
 export const getDashboard = () => api.get('/admin/dashboard');

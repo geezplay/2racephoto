@@ -1,5 +1,12 @@
 const express = require('express');
-const { snap, coreApi } = require('../config/midtrans');
+const {
+    DOKU_BASE_URL,
+    CLIENT_ID,
+    generateTimestamp,
+    generateRequestId,
+    generateSignature,
+    verifyNotificationSignature
+} = require('../config/doku');
 const { Order, OrderItem, Photo, User, Event } = require('../models');
 const { sequelize } = require('../config/db');
 
@@ -9,17 +16,17 @@ const router = express.Router();
 // @desc    Get payment API info
 router.get('/', (req, res) => {
     res.json({
-        message: 'Payment API',
+        message: 'Payment API (DOKU)',
         endpoints: [
-            { method: 'POST', path: '/create-token', description: 'Create Midtrans payment token' },
-            { method: 'POST', path: '/notification', description: 'Handle Midtrans webhook' }
+            { method: 'POST', path: '/create-payment', description: 'Create DOKU payment URL' },
+            { method: 'POST', path: '/notification', description: 'Handle DOKU webhook' }
         ]
     });
 });
 
-// @route   GET /api/payment/create-token
-// @desc    Info for create-token endpoint
-router.get('/create-token', (req, res) => {
+// @route   GET /api/payment/create-payment
+// @desc    Info for create-payment endpoint
+router.get('/create-payment', (req, res) => {
     res.json({
         message: 'This endpoint requires POST method',
         method: 'POST',
@@ -27,15 +34,23 @@ router.get('/create-token', (req, res) => {
             orderId: 'number (required) - Order ID to create payment for'
         },
         response: {
-            token: 'string - Midtrans Snap token',
-            redirectUrl: 'string - Payment redirect URL'
+            payment_url: 'string - DOKU Checkout payment URL'
         }
     });
 });
 
-// @route   POST /api/payment/create-token
-// @desc    Create Midtrans Snap token
-router.post('/create-token', async (req, res) => {
+// Keep backward compatibility with old endpoint name
+router.get('/create-token', (req, res) => {
+    res.json({
+        message: 'This endpoint has been migrated to /create-payment',
+        method: 'POST',
+        new_endpoint: '/api/payment/create-payment'
+    });
+});
+
+// @route   POST /api/payment/create-payment
+// @desc    Create DOKU Checkout payment URL
+router.post('/create-payment', async (req, res) => {
     try {
         const { orderId } = req.body;
 
@@ -47,59 +62,119 @@ router.post('/create-token', async (req, res) => {
             return res.status(404).json({ message: 'Order not found' });
         }
 
-        const parameter = {
-            transaction_details: {
-                order_id: `RACEPHOTO-${order.id}-${Date.now()}`,
-                gross_amount: parseInt(order.total_price)
+        const invoiceNumber = `RACEPHOTO-${order.id}-${Date.now()}`;
+
+        // Build DOKU Checkout request body
+        const requestBody = {
+            order: {
+                amount: parseInt(order.total_price),
+                invoice_number: invoiceNumber,
+                currency: 'IDR',
+                callback_url: process.env.DOKU_CALLBACK_URL || 'https://gp.geezplay.site/success',
+                callback_url_cancel: process.env.DOKU_CANCEL_URL || 'https://gp.geezplay.site/cart',
+                auto_redirect: true,
+                line_items: order.items.map(item => ({
+                    name: `Foto #${item.snap_photo_start_no || 'N/A'}`,
+                    price: parseInt(item.price),
+                    quantity: 1
+                }))
             },
-            customer_details: {
+            payment: {
+                payment_due_date: 60, // 60 minutes
+                payment_method_types: ['VIRTUAL_ACCOUNT', 'ONLINE_TO_OFFLINE', 'CREDIT_CARD', 'DIRECT_DEBIT', 'E_WALLET', 'QRIS']
+            },
+            customer: {
                 email: order.email,
-                phone: order.whatsapp || ''
-            },
-            item_details: order.items.map(item => ({
-                id: item.id.toString(),
-                price: parseInt(item.price),
-                quantity: 1,
-                name: `Foto #${item.snap_photo_start_no || 'N/A'}`
-            }))
+                phone: order.whatsapp || '',
+                name: order.email.split('@')[0] // Use email prefix as name
+            }
         };
 
-        const token = await snap.createTransaction(parameter);
+        // Generate DOKU request headers
+        const requestId = generateRequestId();
+        const timestamp = generateTimestamp();
+        const requestTarget = '/checkout/v1/payment';
+        const signature = generateSignature(requestBody, requestId, timestamp, requestTarget);
 
-        // Save snap token to order
-        order.snap_token = token.token;
+        // Call DOKU Checkout API
+        const dokuResponse = await fetch(`${DOKU_BASE_URL}${requestTarget}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Client-Id': CLIENT_ID,
+                'Request-Id': requestId,
+                'Request-Timestamp': timestamp,
+                'Signature': signature
+            },
+            body: JSON.stringify(requestBody)
+        });
+
+        const dokuData = await dokuResponse.json();
+
+        if (!dokuResponse.ok) {
+            console.error('DOKU API error:', dokuData);
+            return res.status(dokuResponse.status).json({
+                message: 'Failed to create payment',
+                error: dokuData
+            });
+        }
+
+        // Save payment URL and invoice number to order
+        order.payment_url = dokuData.response?.payment?.url || dokuData.payment?.url || null;
+        order.invoice_number = invoiceNumber;
         await order.save();
 
         res.json({
-            token: token.token,
-            snap_token: token.token,
-            snapToken: token.token,
-            redirectUrl: token.redirect_url
+            payment_url: order.payment_url,
+            invoice_number: invoiceNumber,
+            order_id: order.id
         });
     } catch (error) {
-        console.error('Create token error:', error);
-        res.status(500).json({ message: 'Failed to create payment token' });
+        console.error('Create payment error:', error);
+        res.status(500).json({ message: 'Failed to create payment' });
     }
 });
 
+// Keep backward compatibility: POST /create-token redirects to create-payment
+router.post('/create-token', async (req, res) => {
+    // Forward to the new endpoint
+    req.url = '/create-payment';
+    router.handle(req, res);
+});
+
 // @route   POST /api/payment/notification
-// @desc    Handle Midtrans webhook notification
+// @desc    Handle DOKU webhook notification
 router.post('/notification', async (req, res) => {
     const t = await sequelize.transaction();
 
     try {
         const notification = req.body;
-        const statusResponse = await coreApi.transaction.notification(notification);
 
-        const orderId = statusResponse.order_id;
-        const transactionStatus = statusResponse.transaction_status;
-        const fraudStatus = statusResponse.fraud_status;
+        // Verify signature from DOKU (optional in sandbox, required in production)
+        if (process.env.DOKU_IS_PRODUCTION === 'true') {
+            const isValid = verifyNotificationSignature(req.headers, notification);
+            if (!isValid) {
+                await t.rollback();
+                console.error('Invalid DOKU notification signature');
+                return res.status(401).json({ message: 'Invalid signature' });
+            }
+        }
+
+        // Extract transaction info from DOKU notification
+        const invoiceNumber = notification.order?.invoice_number
+            || notification.invoice_number
+            || '';
+        const transactionStatus = notification.transaction?.status
+            || notification.transaction_status
+            || notification.service?.status
+            || '';
 
         // Extract original order ID from pattern RACEPHOTO-{id}-{timestamp}
-        const orderIdMatch = orderId.match(/RACEPHOTO-(\d+)-/);
+        const orderIdMatch = invoiceNumber.match(/RACEPHOTO-(\d+)-/);
         if (!orderIdMatch) {
             await t.rollback();
-            return res.status(400).json({ message: 'Invalid order ID format' });
+            console.error('Invalid invoice_number format:', invoiceNumber);
+            return res.status(400).json({ message: 'Invalid invoice number format' });
         }
         const realOrderId = orderIdMatch[1];
 
@@ -123,24 +198,24 @@ router.post('/notification', async (req, res) => {
 
         let newStatus = order.status;
 
-        if (transactionStatus === 'capture' || transactionStatus === 'settlement') {
-            if (fraudStatus === 'accept' || !fraudStatus) {
-                newStatus = 'success';
+        // Map DOKU transaction status to order status
+        const upperStatus = transactionStatus.toUpperCase();
+        if (upperStatus === 'SUCCESS' || upperStatus === 'PAID' || upperStatus === 'SETTLED') {
+            newStatus = 'success';
 
-                // Add to admin balance for each photo
-                for (const item of order.items) {
-                    if (item.photo?.event?.created_by) {
-                        await User.increment('balance', {
-                            by: parseFloat(item.price),
-                            where: { id: item.photo.event.created_by },
-                            transaction: t
-                        });
-                    }
+            // Add to admin balance for each photo
+            for (const item of order.items) {
+                if (item.photo?.event?.created_by) {
+                    await User.increment('balance', {
+                        by: parseFloat(item.price),
+                        where: { id: item.photo.event.created_by },
+                        transaction: t
+                    });
                 }
             }
-        } else if (transactionStatus === 'deny' || transactionStatus === 'cancel' || transactionStatus === 'expire') {
+        } else if (upperStatus === 'FAILED' || upperStatus === 'DENIED' || upperStatus === 'VOIDED' || upperStatus === 'EXPIRED') {
             newStatus = 'failed';
-        } else if (transactionStatus === 'pending') {
+        } else if (upperStatus === 'PENDING' || upperStatus === 'PROCESS') {
             newStatus = 'pending';
         }
 
@@ -148,6 +223,7 @@ router.post('/notification', async (req, res) => {
         await order.save({ transaction: t });
         await t.commit();
 
+        // DOKU expects HTTP 200 OK response
         res.json({ message: 'OK' });
     } catch (error) {
         await t.rollback();

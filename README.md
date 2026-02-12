@@ -7,7 +7,7 @@ Full-stack MERN (MySQL, Express, React, Node.js) migration of RacePhoto Laravel 
 ```
 racephoto-mern/
 ├── backend/          # Express.js + MySQL API
-│   ├── config/       # Database & Midtrans config
+│   ├── config/       # Database & DOKU config
 │   ├── middleware/   # Auth & upload middleware
 │   ├── models/       # Sequelize models
 │   ├── routes/       # API routes
@@ -37,7 +37,7 @@ CREATE DATABASE racephoto;
 cd backend
 npm install
 copy .env.example .env
-# Configure .env with MySQL credentials, JWT secret, Midtrans keys
+# Configure .env with MySQL credentials, JWT secret, DOKU keys
 
 # Create super admin
 node seeders/createSuperAdmin.js
@@ -62,7 +62,7 @@ Frontend runs on http://localhost:5173
 
 - **Event Management**: Create, edit, approve events
 - **Photo Catalog**: Browse photos by event and class
-- **Shopping Cart**: Add photos, checkout with Midtrans
+- **Shopping Cart**: Add photos, checkout with DOKU
 - **Admin Dashboard**: Stats, transactions, storage monitoring
 - **Multi-Admin**: Role-based access (Super Admin / Admin)
 - **Withdrawal System**: Admin balance and payout requests
@@ -80,8 +80,11 @@ See `backend/README.md` for full API documentation.
 - `DB_USER` - Database user (default: root)
 - `DB_PASSWORD` - Database password
 - `JWT_SECRET` - Secret for JWT tokens
-- `MIDTRANS_SERVER_KEY` - Midtrans server key
-- `MIDTRANS_CLIENT_KEY` - Midtrans client key
+- `DOKU_CLIENT_ID` - DOKU merchant client ID
+- `DOKU_SECRET_KEY` - DOKU secret key
+- `DOKU_IS_PRODUCTION` - Set to 'true' for production
+- `DOKU_CALLBACK_URL` - URL redirect after payment success
+- `DOKU_CANCEL_URL` - URL redirect after payment cancel
 - `MAIL_*` - Email configuration
 - `FRONTEND_URL` - Frontend URL for CORS
 
